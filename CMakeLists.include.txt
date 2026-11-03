@@ -104,9 +104,25 @@ function(teensy_set_dynamic_properties)
             set(build_flags_S "-x assembler-with-cpp")
             set(build_flags_libs "-lm")
         elseif(TEENSY_VERSION EQUAL 117)
+            # 117 = the i.MX RT1176 chip. The board is a separate axis, TEENSY_BOARD,
+            # because several boards share this core (core subdir imxrt1176):
+            #   MIMXRT1170_EVKB (default) - NXP eval board, imxrt1176.ld (64 MB SDRAM)
+            #   NOSH                      - Nosh dev board, imxrt1176_nosh.ld (128 MB SDRAM)
+            # The value becomes -DARDUINO_<TEENSY_BOARD>; the core's pin tables, SEMC
+            # setup and SD defines key off that macro.
             set(CPU_DEFINE __IMXRT1176__)
-            set(LINKER_FILE ${COREPATH}imxrt1176.ld)
-            set(build_board MIMXRT1170_EVKB)
+            if(NOT DEFINED TEENSY_BOARD OR TEENSY_BOARD STREQUAL "")
+                set(TEENSY_BOARD MIMXRT1170_EVKB)
+            endif()
+            if(TEENSY_BOARD STREQUAL "MIMXRT1170_EVKB")
+                set(LINKER_FILE ${COREPATH}imxrt1176.ld)
+            elseif(TEENSY_BOARD STREQUAL "NOSH")
+                set(LINKER_FILE ${COREPATH}imxrt1176_nosh.ld)
+            else()
+                message(FATAL_ERROR "TEENSY_VERSION 117 (RT1176) needs TEENSY_BOARD = MIMXRT1170_EVKB or NOSH, got '${TEENSY_BOARD}'")
+            endif()
+            set(build_board ${TEENSY_BOARD})
+            message(STATUS "TEENSY_BOARD: ${build_board} (${LINKER_FILE})")
             set(build_flags_ld " -Wl,--gc-sections,--relax ")
             set(build_core imxrt1176)
             set(build_mcu imxrt1176)
@@ -155,7 +171,12 @@ function(teensy_set_dynamic_properties)
             #set(build_flags_libs "-larm_cortexM7lfsp_math -lm -lstdc++")
             set(build_flags_libs "-lm")
         else()
-            message(FATAL_ERROR "Teensy version not defined")    
+            message(FATAL_ERROR "TEENSY_VERSION must be 40, 41, 42 (RT1060-EVKB) or 117 (RT1176; board via TEENSY_BOARD), got '${TEENSY_VERSION}'")
+        endif()
+        # On the single-board versions the board is implied; a TEENSY_BOARD that
+        # names a different one is a toolchain-file mistake, not a request.
+        if(DEFINED TEENSY_BOARD AND NOT TEENSY_BOARD STREQUAL "" AND NOT TEENSY_BOARD STREQUAL build_board)
+            message(FATAL_ERROR "TEENSY_BOARD '${TEENSY_BOARD}' does not match TEENSY_VERSION ${TEENSY_VERSION} (${build_board})")
         endif()
 
         # search for programs in the build host directories
@@ -692,5 +713,11 @@ if (NOT DEFINED COREPATH)
     set(teensy_cores_SOURCE_DIR "${_teensy_cores_root}")
     # Plain variable on purpose — CACHE PATH would strip the trailing slash
     # that "${COREPATH}<board>.ld" concatenation depends on.
-    set(COREPATH "${teensy_cores_SOURCE_DIR}/teensy4/")
+    # TEENSY_VERSION 117 (RT1176: EVKB or Nosh, see TEENSY_BOARD) lives in the
+    # imxrt1176/ subdir of the fork; every __IMXRT1062__ board is under teensy4/.
+    if(DEFINED TEENSY_VERSION AND TEENSY_VERSION EQUAL 117)
+        set(COREPATH "${teensy_cores_SOURCE_DIR}/imxrt1176/")
+    else()
+        set(COREPATH "${teensy_cores_SOURCE_DIR}/teensy4/")
+    endif()
 endif()

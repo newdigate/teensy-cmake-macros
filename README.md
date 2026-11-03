@@ -9,7 +9,7 @@
 A minimal CMake toolchain + macros for cross-compiling **Teensy 4.x** firmware and libraries with `arm-none-eabi-gcc` — no Arduino IDE required.
 
 - builds with `cmake` + `arm-none-eabi-gcc`
-- Teensy 4.0 / 4.1 (tested on 4.1) and the NXP **RT1060-EVKB** dev board; should be easy to extend to 3.x
+- Teensy 4.0 / 4.1 (tested on 4.1), the NXP **RT1060-EVKB** dev board, and the i.MX RT1176 boards (`TEENSY_VERSION 117`): NXP **RT1170-EVKB** or the **Nosh** dev board, chosen with `TEENSY_BOARD`; should be easy to extend to 3.x
 - pulls Arduino libraries straight from git, with an optional shared cache (see [Dependency caching](#dependency-caching))
 - compiles library code to `.a` archives to avoid unnecessary recompiles, and can link the C++ std library
 - based on [ronj/teensy-cmake-template](https://github.com/ronj/teensy-cmake-template)
@@ -26,7 +26,9 @@ A minimal CMake toolchain + macros for cross-compiling **Teensy 4.x** firmware a
 Create `cmake/toolchain/teensy41.cmake` and point `COMPILERPATH` at your `arm-none-eabi-gcc` `bin/` folder:
 
 ```cmake
-set(TEENSY_VERSION 41 CACHE STRING "Teensy version: 40, 41, or 42 (RT1060-EVKB)" FORCE)
+set(TEENSY_VERSION 41 CACHE STRING "Teensy version: 40, 41, 42 (RT1060-EVKB) or 117 (RT1176)" FORCE)
+# RT1176 only: which board carries the chip. MIMXRT1170_EVKB (default) or NOSH.
+# set(TEENSY_BOARD NOSH CACHE STRING "RT1176 board: MIMXRT1170_EVKB or NOSH" FORCE)
 set(CPU_CORE_SPEED 600000000 CACHE STRING "CPU core speed in Hz" FORCE)
 set(CMAKE_EXE_LINKER_FLAGS "--specs=nano.specs" CACHE INTERNAL "")   # needed if you link the C++ std lib
 set(COMPILERPATH "/Applications/ARM_10/bin/")                        # <-- edit for your machine

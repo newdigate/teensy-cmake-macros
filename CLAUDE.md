@@ -16,8 +16,13 @@ A minimal CMake toolchain + macro package for cross-compiling Teensy 4.x (4.0/4.
 
 - `40` / `41` — Teensy 4.0 / 4.1 — `-DARDUINO_TEENSY40` / `-DARDUINO_TEENSY41`, linker script `imxrt1062.ld` / `imxrt1062_t41.ld`.
 - `42` — NXP **i.MX RT1060-EVKB** evaluation board — `-DARDUINO_MIMXRT1060_EVKB`, linker script `imxrt1060_evkb.ld`, boots from QSPI flash (entry `0x60001000`). Its pin tables and linker script live in the `newdigate/teensy-cores` fork.
+- `117` — the **i.MX RT1176** (`__IMXRT1176__`, core subdir `imxrt1176/`, `CPU_CORE_SPEED` forced to 996 MHz). Two boards share it, selected by **`TEENSY_BOARD`**:
+  - `MIMXRT1170_EVKB` (the default when `TEENSY_BOARD` is unset) — NXP RT1170-EVKB, `-DARDUINO_MIMXRT1170_EVKB`, linker script `imxrt1176.ld` (64 MB SDRAM).
+  - `NOSH` — the Nosh dev board (same chip, 128 MB SDRAM, microSD on uSDHC2, no Arduino headers), `-DARDUINO_NOSH`, linker script `imxrt1176_nosh.ld`. The core-side tables for it are tracked in `nosh-dev-board/docs/evkb-vs-nosh-firmware-porting.md`.
 
-All three are the same `__IMXRT1062__` MCU (Cortex-M7, hard-float `fpv5-d16`); the board-specific flags are assembled in `teensy_set_dynamic_properties()`.
+  Any other `TEENSY_BOARD` value under 117 is FATAL. On 40/41/42 the board is implied by the version; setting `TEENSY_BOARD` to anything other than that implied name is FATAL too (it catches a copied toolchain file).
+
+40/41/42 are the same `__IMXRT1062__` MCU (Cortex-M7, hard-float `fpv5-d16`); the board-specific flags are assembled in `teensy_set_dynamic_properties()`, and `build_board` (hence `-DARDUINO_<board>`) is the only place a board name is spelled.
 
 ## Architecture
 
@@ -43,7 +48,7 @@ Otherwise your changes are only seen after they are pushed to `main`.
 
 ### The macros (all defined in `CMakeLists.include.txt`)
 
-- `teensy_set_dynamic_properties()` — builds the per-language compile flags and link flags from `TEENSY_VERSION` (40, 41, or 42), `CPU_CORE_SPEED`, `COMPILERPATH`, `COREPATH` and hangs them on a single `teensy_flags` **INTERFACE** target (compile options via `$<COMPILE_LANGUAGE:…>` genexprs, include dirs via `target_include_directories`) that every `teensy_add_*`/imported library links — so flags propagate as CMake usage requirements instead of being stamped onto each source. Runs once per configure; the guard is just `if(NOT TARGET teensy_flags)`, which self-resets each configure (no cache var or global property that a half-done run could poison). FATAL if `CPU_CORE_SPEED` or `COMPILERPATH` is unset, or `TEENSY_VERSION` is not 40/41/42. Hardcodes `TEENSYDUINO=159`, `ARDUINO=10607`, `-std=gnu++17`, `-fno-exceptions -fno-rtti`. Called automatically by `teensy_add_executable`/`teensy_add_library`.
+- `teensy_set_dynamic_properties()` — builds the per-language compile flags and link flags from `TEENSY_VERSION` (40, 41, 42 or 117) plus `TEENSY_BOARD` on 117, `CPU_CORE_SPEED`, `COMPILERPATH`, `COREPATH` and hangs them on a single `teensy_flags` **INTERFACE** target (compile options via `$<COMPILE_LANGUAGE:…>` genexprs, include dirs via `target_include_directories`) that every `teensy_add_*`/imported library links — so flags propagate as CMake usage requirements instead of being stamped onto each source. Runs once per configure; the guard is just `if(NOT TARGET teensy_flags)`, which self-resets each configure (no cache var or global property that a half-done run could poison). FATAL if `CPU_CORE_SPEED` or `COMPILERPATH` is unset, or `TEENSY_VERSION` is not 40/41/42/117, or `TEENSY_BOARD` names a board the version does not carry. Hardcodes `TEENSYDUINO=159`, `ARDUINO=10607`, `-std=gnu++17`, `-fno-exceptions -fno-rtti`. Called automatically by `teensy_add_executable`/`teensy_add_library`.
 - `import_teensy_cores()` — globs the core `.c/.cpp` under `COREPATH` and returns them in `TEENSY_SOURCES` (they pick up the flags from `teensy_flags` once a library folds them in). Optional: `teensy_add_library` folds `TEENSY_SOURCES` into every library, so calling this compiles the core into your libs instead of linking it as a separate `cores.o`. The tests don't use it — they build the core as a library via `import_arduino_library(cores ...)`.
 - `teensy_add_executable(TARGET srcs...)` — creates target **`TARGET.elf`** plus a `TARGET_hex` custom target that runs `arm-none-eabi-objcopy` to emit `TARGET.hex`. Accepts `.ino`/`.cpp` (compiled as C++) and `.c`. Only the listed sources go into the elf; the core and libraries are linked in separately via `teensy_target_link_libraries`.
 - `teensy_add_library(TARGET srcs...)` — creates a STATIC library target named **`TARGET.o`** (the `.o` suffix is part of the CMake target name, not a file). A library with no sources (header-only) is skipped with a warning.
@@ -57,7 +62,9 @@ Compile flags and include dirs are carried on a single `teensy_flags` `INTERFACE
 
 ## Required variables (set in the consumer toolchain file)
 
-`TEENSY_VERSION` (40, 41, or 42 for the RT1060-EVKB), `CPU_CORE_SPEED`, `COMPILERPATH` (arm-none-eabi bin dir, trailing slash). `COREPATH` defaults to the resolved core (local-first, else pinned fetch) and only needs overriding if you supply your own. Consumers normally write their own toolchain file (see the README quick-start); the repo ships one example:
+`TEENSY_VERSION` (40, 41, 42 for the RT1060-EVKB, 117 for the RT1176), `CPU_CORE_SPEED`, `COMPILERPATH` (arm-none-eabi bin dir, trailing slash); on 117 also `TEENSY_BOARD` (`MIMXRT1170_EVKB` or `NOSH`, default EVKB). `COREPATH` defaults to the resolved core (local-first, else pinned fetch; `imxrt1176/` for 117, `teensy4/` otherwise) and only needs overriding if you supply your own. Consumers normally write their own toolchain file (see the README quick-start); the repo ships two examples:
+
+- `tests/nosh.toolchain.cmake` — `TEENSY_VERSION 117`, `TEENSY_BOARD NOSH`, `CPU_CORE_SPEED 996000000`, `--specs=nano.specs`; `COMPILERPATH` from `$ARM_TOOLCHAIN_BIN`, `/Applications/ARM_10/bin/` or `PATH`. Links only once the core fork carries `imxrt1176_nosh.ld` and the `ARDUINO_NOSH` tables.
 
 - `tests/teensy41.toolchain.cmake` — `TEENSY_VERSION 41`, `--specs=nosys.specs`, `COMPILERPATH` hardcoded to the CI path `/opt/gcc-arm-none-eabi-9-2019-q4-major/bin/` (a macOS `/Applications/ARM/bin/` alternative is commented out). Edit `COMPILERPATH` for your machine.
 
