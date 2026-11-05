@@ -706,7 +706,7 @@ endfunction()
 if (NOT DEFINED COREPATH)
     teensy_declare_library(teensy_cores teensy-cores
         https://github.com/newdigate/teensy-cores
-        5bcae781b6c0e451f073298ddf7e1cd859f3e4de .)
+        9fa7f4b7d314514154d3c0d4b8be8d248ceebee5 .)
     teensy_resolve_library(teensy_cores _teensy_cores_root)
     # Back-compat: consumers (tests/basic among them) read this variable, which
     # FetchContent_MakeAvailable used to export.
